@@ -21,7 +21,19 @@
 <script>
 LT.boot();
 if ('serviceWorker' in navigator && location.protocol !== 'file:' && !/[?&]demo=1/.test(location.search)) {
-  navigator.serviceWorker.register('sw.js').catch(function () {});
+  // Updates reach a tablet that stays open all day: look for a new version every 30 minutes and whenever the app
+  // comes to the front; when it takes over, the app reloads at the next quiet moment (LT.reloadWhenSafe in ui.js).
+  var hadWorker = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(function (reg) {
+    var look = function () { if (navigator.onLine) reg.update().catch(function () {}); };
+    setInterval(look, 30 * 60 * 1000);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') look(); });
+  }).catch(function () {});
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadWorker) { hadWorker = true; return; } // the first install, not an update
+    LT.updateReady = true;
+    LT.reloadWhenSafe && LT.reloadWhenSafe();
+  });
 }
 </script>
 </body>

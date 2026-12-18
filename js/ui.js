@@ -59,10 +59,16 @@
     return v[0];
   }
 
-  /* ---------- the four-tile form ---------- */
+  /* ---------- the group-tile form (one tile per product group) ---------- */
+  var LAST = G.length - 1;
+  function blankValues() { return G.map(function () { return ''; }); }
+  // Lines of a saved entry in groups the screens no longer show (app 0.1.x had four groups). A correction carries
+  // them over unchanged, so nothing typed under the old groups is lost.
+  function legacyLines(saved) { return saved ? saved.lines.filter(function (l) { return !LT.isCurrentGroup(l.g); }) : []; }
+  function legacyName(code) { for (var i = 0; i < LT.LEGACY_GROUPS.length; i++) if (LT.LEGACY_GROUPS[i].code === code) return LT.LEGACY_GROUPS[i]; return { hu: code, en: code }; }
   function newForm(kind, opts) {
     opts = opts || {};
-    var f = { kind: kind, slot: opts.slot == null ? null : opts.slot, measure: opts.measure, values: ['', '', '', ''], active: 0, note: '', saved: null, dirty: false };
+    var f = { kind: kind, slot: opts.slot == null ? null : opts.slot, measure: opts.measure, values: blankValues(), active: 0, note: '', saved: null, dirty: false };
     if (opts.saved) {
       f.saved = opts.saved;
       f.values = G.map(function (g) { var q = LT.qty(opts.saved, g.code, f.measure); return q == null ? '' : String(q); });
@@ -88,8 +94,8 @@
   function padHtml(f, nextLabel) {
     var nl = nextLabel;
     if (!nl) {
-      if (f.active >= 0 && f.active < 3) nl = bi('Tovább: ' + G[f.active + 1].hu, 'Next: ' + G[f.active + 1].en);
-      else if (f.active === 3) nl = bi('Kész', 'Done');
+      if (f.active >= 0 && f.active < LAST) nl = bi('Tovább: ' + G[f.active + 1].hu, 'Next: ' + G[f.active + 1].en);
+      else if (f.active === LAST) nl = bi('Kész', 'Done');
       else if (f.saved && !f.dirty) nl = bi('Átírom', 'Change it');
       else nl = f.saved ? bi('Javítás mentése', 'Save correction') : bi('Mentés', 'Save');
     }
@@ -159,7 +165,8 @@
     var when = LT.hhmm(first.device_time);
     var fixed = f.saved.version > 1 ? ', javítva ' + LT.hhmm(f.saved.device_time) : '';
     var fixedEn = f.saved.version > 1 ? ', corrected ' + LT.hhmm(f.saved.device_time) : '';
-    return '<div class="banner">' + I.check + bi('Elmentve ' + when + fixed + '. Elírás esetén írd át, és mentsd a javítást.', 'Saved at ' + when + fixedEn + '. If something is wrong, change it and save the correction.') + '</div>';
+    var old = legacyLines(f.saved).length ? bi(' A régi termékcsoportok számai is megmaradnak.', ' The figures under the old product groups are kept too.') : '';
+    return '<div class="banner">' + I.check + bi('Elmentve ' + when + fixed + '. Elírás esetén írd át, és mentsd a javítást.', 'Saved at ' + when + fixedEn + '. If something is wrong, change it and save the correction.') + old + '</div>';
   }
   function workHtml(f, saveHu, saveEn) {
     var isFix = !!f.saved;
@@ -184,7 +191,7 @@
     if (c.step < 4 || c.step === 'carried') {
       var f = c.step === 'carried' ? c.carriedForm : c.forms[c.step];
       var nextLabel = null;
-      if (f.active === 3 || f.active === -1) nextLabel = c.step === 'carried' ? bi('Vissza az ellenőrzéshez', 'Back to the check') : bi('Következő lépés', 'Next step');
+      if (f.active === LAST || f.active === -1) nextLabel = c.step === 'carried' ? bi('Vissza az ellenőrzéshez', 'Back to the check') : bi('Következő lépés', 'Next step');
       var title = c.step === 'carried' ? bi('Tegnapi maradék, kézzel', "Yesterday's leftover, by hand") : bi(LT.CLOSING_STEPS[c.step].hu, LT.CLOSING_STEPS[c.step].en);
       h += '<div class="work"><div class="left"><div class="head" style="min-height:0"><h1 style="font-size:24px">' + title + '</h1></div>' + tilesHtml(f) +
         '</div>' + padHtml(f, nextLabel) + '</div>';
@@ -209,7 +216,10 @@
         '<td class="total">' + (any ? '<span class="num">' + tot + '</span>' : '<span class="dash">–</span>') + '</td><td class="carry">' + carryCell + '</td></tr>';
     }).join('');
     var src = carried.source === 'local' ? bi('A tegnapi maradék a tegnapi zárásból jön (' + carried.day + '): pult + 50%-os polc. A láda visszamegy, az nem számít bele.', "Yesterday's leftover comes from last night's closing (" + carried.day + '): counter + 50% shelf. The crate goes back, so it is not counted.') :
-      carried.source === 'manual' ? bi('A tegnapi maradékot kézzel írtad be, mert ezen a tableten nincs tegnapi zárás.', "You typed yesterday's leftover by hand, because this tablet has no closing from yesterday.") :
+      carried.source === 'manual' ? (legacyCarry(c.yesterday) ?
+        bi('A tegnapi maradékot kézzel írtad be, mert a tegnapi zárás még a régi termékcsoportokkal készült.', "You typed yesterday's leftover by hand, because yesterday's closing was saved under the old product groups.") :
+        bi('A tegnapi maradékot kézzel írtad be, mert ezen a tableten nincs tegnapi zárás.', "You typed yesterday's leftover by hand, because this tablet has no closing from yesterday.")) :
+      carried.legacy ? bi('A tegnapi zárás (' + carried.day + ') még a régi termékcsoportokkal készült, ezért nem tudom teljesen áthozni. Ha tudod, koppints a cellára, és írd be kézzel.', "Yesterday's closing (" + carried.day + ') was saved under the old product groups, so it cannot be fully carried over. If you know it, tap the cell and type it in.') :
       bi('Ezen a tableten nincs tegnapi zárás. Ha tudod, koppints a cellára, és írd be kézzel.', 'This tablet has no closing from yesterday. If you know it, tap the cell and type it in.');
     var can = c.saved ? c.dirty : c.forms.some(function (f) { return f.values.some(function (v) { return v !== ''; }); });
     h += '<div class="work" style="grid-template-columns:1fr"><div class="left"><div class="review"><table><thead>' + th + '</thead><tbody>' + rows + '</tbody></table><div class="foot-note">' + src + '</div></div>' +
@@ -221,14 +231,20 @@
     var c = S.closing;
     if (c.carriedManual) return { source: 'manual', values: c.carriedForm.values };
     var y = c.yesterday;
-    if (!y) return { source: 'none', values: ['', '', '', ''] };
-    return {
-      source: 'local', day: y.day, values: G.map(function (g) {
-        var t = 0, any = false;
-        LT.CARRY_MEASURES.forEach(function (m) { var q = LT.qty(y, g.code, m); if (q != null) { t += q; any = true; } });
-        return any ? String(t) : '';
-      })
-    };
+    if (!y) return { source: 'none', values: blankValues() };
+    var values = G.map(function (g) {
+      var t = 0, any = false;
+      LT.CARRY_MEASURES.forEach(function (m) { var q = LT.qty(y, g.code, m); if (q != null) { t += q; any = true; } });
+      return any ? String(t) : '';
+    });
+    // a closing saved (even partly) under the old groups cannot be carried in full: what fits is shown, the rest
+    // can be typed by hand
+    if (legacyCarry(y)) return { source: 'none', legacy: true, day: y.day, values: values };
+    return { source: 'local', day: y.day, values: values };
+  }
+  // true when a closing holds leftover figures under the old product groups (saved before 0.2.0)
+  function legacyCarry(y) {
+    return !!y && y.lines.some(function (l) { return !LT.isCurrentGroup(l.g) && LT.CARRY_MEASURES.indexOf(l.m) >= 0; });
   }
 
   function todayHtml() {
@@ -245,6 +261,11 @@
         measureVals = G.map(function (g) { var t = null; ['counter', 'shelf50', 'crate'].forEach(function (m) { var q = LT.qty(r, g.code, m); if (q != null) t = (t || 0) + q; }); return t; });
       }
       var chips = G.map(function (g, i) { var v = measureVals[i]; return '<span class="chip num ' + g.tone + (v == null ? ' e' : '') + '" title="' + esc(g.hu) + '">' + (v == null ? '–' : v) + '</span>'; }).join('');
+      var old = legacyLines(r).filter(function (l) { return l.m !== 'carried'; });
+      if (old.length) {
+        var names = {}; old.forEach(function (l) { names[l.g] = 1; });
+        chips += '<span class="chip more old" title="' + esc(Object.keys(names).map(function (g) { return legacyName(g).hu; }).join(', ')) + '">' + bi('régi csoport', 'old group') + '</span>';
+      }
       if (r.note) chips += '<span class="chip more" title="' + esc(r.note) + '">' + I.note.replace('<svg', '<svg width="22" height="22"') + '</span>';
       var first = firstSaved(r.entry_id);
       var state = '<span class="s ' + (allSynced ? 'ok">' + I.check.replace('<svg', '<svg width="18" height="18"') + 'Elküldve / Sent' : 'w">' + I.up.replace('<svg', '<svg width="18" height="18"') + 'Vár / Waiting') + '</span>' +
@@ -256,6 +277,7 @@
     return '<div class="head"><h1>' + bi('Mai bejegyzések', "Today's entries", 'row') + '</h1><div class="aside">' + bi('Koppints egy sorra, ha javítani kell', 'Tap a row to fix a typo') + '</div></div>' +
       '<div class="list">' + items + '</div>' +
       '<div class="list-foot">' + I.shop.replace('<svg', '<svg width="22" height="22"') + '<span>' + bi('Ez a tablet: ' + esc(shopName(S.shop)), 'This tablet: ' + esc(shopName(S.shop))) + '</span><span class="spacer"></span>' +
+      '<span class="ver">v' + esc(LT.APP_VERSION) + '</span>' +
       '<button class="hold" data-hold="shop"><span class="fill"></span>' + bi('Üzlet váltása (tartsd 2 mp-ig)', 'Change shop (hold for 2 s)') + '</button></div>';
   }
 
@@ -352,7 +374,7 @@
       };
       S.closing.forms.forEach(function (f) { f.active = saved ? -1 : 0; f.saved = null; });
       S.closing.carriedForm.saved = null; S.closing.carriedForm.active = 0;
-      if (saved && saved.lines.some(function (l) { return l.m === 'carried'; }) && !S.closing.yesterday) S.closing.carriedManual = true;
+      if (saved && saved.lines.some(function (l) { return l.m === 'carried'; }) && (!S.closing.yesterday || legacyCarry(S.closing.yesterday))) S.closing.carriedManual = true;
       if (!S.closing.yesterday && LT.backend.lastClosing && !S.demo) {
         LT.backend.lastClosing(S.shop, LT.today()).then(function (rev) { if (rev && S.closing && !S.closing.yesterday) { S.closing.yesterday = rev; render(); } }, function () {});
       }
@@ -396,7 +418,7 @@
         if (S.route !== 'closing') { var btn = document.querySelector('.btn.save'); if (btn && !btn.disabled) return save(); }
         f.active = 0; return render();
       }
-      if (f.active < 3) { f.active++; return render(); }
+      if (f.active < LAST) { f.active++; return render(); }
       f.active = -1;
       if (S.route === 'closing') {
         var c = S.closing;
@@ -423,10 +445,11 @@
       c.forms.forEach(function (f) { lines = lines.concat(formLines(f)); });
       var cv = carriedValues();
       cv.values.forEach(function (v, i) { if (v !== '') lines.push({ g: G[i].code, m: 'carried', q: +v }); });
+      lines = lines.concat(legacyLines(c.saved));
       r = LT.makeRev({ entry_id: c.saved && c.saved.entry_id, version: c.saved ? c.saved.version + 1 : 1, shop: S.shop, kind: 'closing', day: c.day, lines: lines, note: c.note });
     } else {
       var f = S.form;
-      r = LT.makeRev({ entry_id: f.saved && f.saved.entry_id, version: f.saved ? f.saved.version + 1 : 1, shop: S.shop, kind: f.kind, day: LT.today(), slot: f.slot, lines: formLines(f), note: f.note });
+      r = LT.makeRev({ entry_id: f.saved && f.saved.entry_id, version: f.saved ? f.saved.version + 1 : 1, shop: S.shop, kind: f.kind, day: LT.today(), slot: f.slot, lines: formLines(f).concat(legacyLines(f.saved)), note: f.note });
     }
     var isFix = r.version > 1;
     return LT.store.putRev(r).then(function () {
@@ -438,6 +461,7 @@
       if (r.kind === 'closing') S.closing = null;
       route();
       LT.sync.kick();
+      setTimeout(LT.reloadWhenSafe, 2500);
     }, function (err) {
       alert('Nem sikerült menteni a tabletre. / Could not save on this tablet. ' + err);
     });
@@ -460,7 +484,10 @@
       case 'save': return save();
       case 'note': return noteSheet();
       case 'sync': return syncSheet();
-      case 'carried': S.closing.carriedForm.active = t.dataset.tileIn != null ? +t.dataset.tileIn : 0; return go('closing/carried');
+      case 'carried':
+        // typing by hand starts from what could be carried, so a figure that did carry is not lost
+        if (!S.closing.carriedManual && S.closing.carriedForm.values.every(function (v) { return v === ''; })) S.closing.carriedForm.values = carriedValues().values.slice();
+        S.closing.carriedForm.active = t.dataset.tileIn != null ? +t.dataset.tileIn : 0; return go('closing/carried');
       case 'setup-back': S.setupStage = 'pick'; return render();
       case 'setup-cancel': S.changing = false; return go('today');
       case 'setup-ok':
@@ -505,20 +532,38 @@
     var base = function (day, h, m) { var p = day.split('-'); return new Date(+p[0], +p[1] - 1, +p[2], h, m); };
     var push = function (o, synced) { var r = LT.makeRev(o); r.synced = synced ? 1 : 0; if (synced) r.synced_at = r.device_time; LT.store.putRev(r); S.revs.push(r); return r; };
     var L = function (m, arr) { var out = []; arr.forEach(function (q, i) { if (q != null) out.push({ g: G[i].code, m: m, q: q }); }); return out; };
-    push({ shop: shop, kind: 'closing', day: y, device_time: base(y, 19, 34), device_id: 'demo', lines: [].concat(L('counter', [6, 2, 5, 3]), L('shelf50', [4, 0, 3, 2]), L('crate', [9, 3, 4, 6]), L('waste', [2, 1, 0, 1])) }, true);
-    push({ shop: shop, kind: 'morning', day: t, device_time: base(t, 6, 12), device_id: 'demo', lines: L('baked', [140, 60, 96, 48]) }, true);
-    var sold = [[14, 4, 6, 3], [22, 7, 11, 5], [18, 5, 9, null], [12, 6, 8, 4], [16, 3, 7, 6], [25, 9, 12, 8], [19, 6, 10, 5], [11, 2, 5, 3], [9, 3, 4, 2], [13, 5, 6, 4], [17, 4, 9, 6], [21, 8, 7, 5]];
+    push({ shop: shop, kind: 'closing', day: y, device_time: base(y, 19, 34), device_id: 'demo', lines: [].concat(L('counter', [5, 7, 4]), L('shelf50', [2, 4, 3]), L('crate', [6, 8, 5]), L('waste', [1, 1, 0])) }, true);
+    push({ shop: shop, kind: 'morning', day: t, device_time: base(t, 6, 12), device_id: 'demo', lines: L('baked', [120, 150, 60]) }, true);
+    var sold = [[12, 9, 3], [18, 14, 6], [15, 11, null], [9, 10, 4], [13, 8, 5], [21, 16, 8], [16, 12, 5], [8, 7, 3], [7, 6, 2], [11, 9, 4], [14, 12, 6], [17, 10, 5]];
     var last = LT.defaultSlot() - 1;
     for (var s = LT.FIRST_SLOT; s <= last; s++) {
       var row = sold[(s - LT.FIRST_SLOT) % sold.length];
       var synced = s < last - 1 || LT.backend.online;
       var r = push({ shop: shop, kind: 'hourly', day: t, slot: s, device_time: base(t, s + 1, 3), device_id: 'demo', lines: L('sold', row), note: s === 9 ? 'Kakaós csiga 9:40-kor elfogyott' : '' }, synced);
       if (s === 8) {
-        var fix = LT.makeRev({ entry_id: r.entry_id, version: 2, shop: shop, kind: 'hourly', day: t, slot: s, device_time: base(t, s + 1, 9), device_id: 'demo', lines: L('sold', [21, 7, 11, 5]) });
+        var fix = LT.makeRev({ entry_id: r.entry_id, version: 2, shop: shop, kind: 'hourly', day: t, slot: s, device_time: base(t, s + 1, 9), device_id: 'demo', lines: L('sold', [17, 14, 6]) });
         fix.synced = 1; LT.store.putRev(fix); S.revs.push(fix);
       }
     }
   }
+
+  /* ---------- updates ----------
+     index.html sets LT.updateReady when a new version's service worker takes over while the app is open (a counter
+     tablet may stay open all day). The new screens load at the next quiet moment: nothing typed and unsaved, no
+     sheet open, not choosing the shop. Saved entries are in IndexedDB and the queue, so a reload loses nothing. */
+  function quiet() {
+    if (!S.shop || S.route === 'setup') return !S.shop;
+    if (S.form && S.form.dirty) return false;
+    if (S.closing && S.closing.dirty) return false;
+    return !document.querySelector('.scrim');
+  }
+  LT.reloadWhenSafe = function () {
+    if (!LT.updateReady || S.demo || LT.sync && LT.sync.state.sending) return false;
+    if (!quiet()) return false;
+    LT.updateReady = false;
+    location.reload();
+    return true;
+  };
 
   /* ---------- boot ---------- */
   LT.boot = function () {
@@ -566,6 +611,7 @@
       // a new hour, a new day: refresh the preselected hour when the app has been open for a while
       var lastDay = LT.today(), lastSlot = LT.defaultSlot();
       setInterval(function () {
+        if (LT.reloadWhenSafe()) return;
         if (LT.today() !== lastDay) { lastDay = LT.today(); S.closing = null; route(); }
         else if (LT.defaultSlot() !== lastSlot && S.route === 'hourly' && !S.param && !(S.form && S.form.dirty)) { lastSlot = LT.defaultSlot(); route(); }
       }, 60000);

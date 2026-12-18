@@ -4,7 +4,7 @@
   'use strict';
   var LT = (window.LT = window.LT || {});
 
-  LT.APP_VERSION = '0.1.2';
+  LT.APP_VERSION = '0.2.1';
 
   /* ---------- Config: fixed for the 90-day trial, changed only by Zsomb ---------- */
   LT.SHOPS = [
@@ -12,13 +12,21 @@
     { code: 'agfalvi', name: 'Ágfalvi út' },
     { code: 'tesco', name: 'Tesco' }
   ];
-  // English names are a proposal, to be approved by Gergő (README, open questions).
+  // The customer's final data definition (Gergő's mail of 2026-12-15): three groups on the tablet, no plain kifli.
+  // Fixed for the 90-day trial; only Zsomb changes it. English names are a proposal, for Gergő to approve.
   LT.GROUPS = [
-    { code: 'kifli', hu: 'Kifli', en: 'Crescent rolls', tone: 'g1' },
-    { code: 'nosztalgia', hu: 'Nosztalgia kifli', en: 'Nostalgia crescents', tone: 'g2' },
-    { code: 'csiga', hu: 'Csigák, croissantok', en: 'Swirls & croissants', tone: 'g3' },
-    { code: 'kenyer', hu: 'Kenyér, egyéb', en: 'Bread & other', tone: 'g4' }
+    { code: 'nosztalgia', hu: 'Nosztalgia kifli', en: 'Nostalgia crescents', tone: 'g1' },
+    { code: 'finompek', hu: 'Finompékáru', en: 'Pastries', tone: 'g3' },
+    { code: 'kenyerfele', hu: 'Kenyérfélék', en: 'Breads', tone: 'g4' }
   ];
+  // The four groups of app 0.1.x. Entries saved under them stay readable and still sync; the screens no longer
+  // offer them. 'nosztalgia' kept its code because its meaning did not change.
+  LT.LEGACY_GROUPS = [
+    { code: 'kifli', hu: 'Kifli (régi)', en: 'Crescent rolls (old)' },
+    { code: 'csiga', hu: 'Csigák, croissantok (régi)', en: 'Swirls & croissants (old)' },
+    { code: 'kenyer', hu: 'Kenyér, egyéb (régi)', en: 'Bread & other (old)' }
+  ];
+  LT.isCurrentGroup = function (code) { return LT.GROUPS.some(function (g) { return g.code === code; }); };
   // Hourly rows on the paper sheet run 6:00 to 19:00: slot 6 is 6:00-7:00, slot 18 is 18:00-19:00.
   LT.FIRST_SLOT = 6;
   LT.LAST_SLOT = 18;
